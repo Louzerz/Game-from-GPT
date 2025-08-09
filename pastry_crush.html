@@ -1,0 +1,436 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pastry Crush — Match-3 Game</title>
+<style>
+  :root{
+    --bg:#1f2937;
+    --panel:#111827;
+    --accent:#f97316;
+    --muted:#94a3b8;
+    --card:#0b1220;
+    --glass: rgba(255,255,255,0.04);
+    --tile-size: 64px;
+  }
+  *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#0f172a 0%, #071022 100%);color:#e6eef8}
+  .wrap{max-width:980px;margin:28px auto;padding:20px;border-radius:14px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 10px 30px rgba(2,6,23,0.6);}
+  header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+  h1{font-size:20px;margin:0;display:flex;gap:10px;align-items:center}
+  .logo{font-size:22px;padding:8px 12px;border-radius:10px;background:linear-gradient(90deg,#fff2e8,#ffe6d0);color:#451b00;font-weight:700;box-shadow: 0 6px 18px rgba(249,115,22,0.12) inset}
+  .info{display:flex;gap:8px;align-items:center}
+  .stat{background:var(--glass);padding:8px 12px;border-radius:10px;font-size:14px;color:var(--muted);min-width:86px;text-align:center}
+  .board-wrap{display:flex;gap:20px;align-items:flex-start}
+  .board{background:linear-gradient(180deg,#0b1220,#071427);padding:12px;border-radius:12px;display:grid;grid-template-columns:repeat(8, var(--tile-size));grid-template-rows:repeat(8, var(--tile-size));gap:8px;border:1px solid rgba(255,255,255,0.03)}
+  .tile{width:var(--tile-size);height:var(--tile-size);display:flex;align-items:center;justify-content:center;font-size:28px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.00));transition:transform 180ms ease, opacity 220ms ease;}
+  .tile.swap{transform:scale(1.05);z-index:2}
+  .tile.fade{opacity:0;transform:scale(0.3);}
+  .controls{min-width:220px;padding:12px;border-radius:12px;background:linear-gradient(180deg,#071427,#051022);border:1px solid rgba(255,255,255,0.02);}
+  .btn{display:inline-block;padding:10px 14px;border-radius:10px;background:linear-gradient(90deg,var(--accent),#ffb570);color:#fff;font-weight:600;border:none;cursor:pointer;box-shadow:0 8px 24px rgba(249,115,22,0.18);}
+  .small{font-size:13px;padding:8px 10px;border-radius:8px}
+  .muted{color:var(--muted);font-size:13px;}
+  .moves {font-weight:700;font-size:20px;color:#fff;margin-top:6px}
+  footer{margin-top:14px;font-size:13px;color:var(--muted)}
+  .hint{margin-top:8px;color:var(--muted);font-size:13px;line-height:1.3}
+  .topbar-row{display:flex;gap:8px;align-items:center}
+  .bigscore{font-size:28px;font-weight:800;color:#fff}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,0.6);backdrop-filter:blur(5px);z-index:40}
+  .panel{background:linear-gradient(180deg,#fff,#fff);color:#111827;padding:18px;border-radius:14px;min-width:320px;text-align:center}
+  .footer-links{display:flex;gap:8px;justify-content:center;margin-top:8px}
+  .level{font-weight:700;color:#ffd7b3}
+  /* responsive */
+  @media (max-width:860px){.board-wrap{flex-direction:column;align-items:center}.controls{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap" role="application" aria-label="Pastry Crush game">
+  <header>
+    <h1><span class="logo">Pastry Crush</span><span class="muted">— match 3 pastries!</span></h1>
+    <div class="info">
+      <div class="stat"><div class="muted">Score</div><div id="score" class="bigscore">0</div></div>
+      <div class="stat"><div class="muted">Moves</div><div id="moves" class="moves">30</div></div>
+    </div>
+  </header>
+
+  <main class="board-wrap">
+    <div class="board" id="board" aria-label="Game board"></div>
+
+    <aside class="controls" aria-label="Game controls">
+      <div class="topbar-row">
+        <div>
+          <div class="muted">Level</div>
+          <div class="level" id="level">1</div>
+        </div>
+        <div style="margin-left:auto">
+          <button id="shuffleBtn" class="btn small">Shuffle</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="muted">Goal</div>
+        <div id="goalText">Score 1500 pts</div>
+      </div>
+
+      <div style="margin-top:12px">
+        <button id="restartBtn" class="btn">Restart</button>
+        <button id="hintBtn" class="btn small" style="margin-left:8px">Hint</button>
+      </div>
+
+      <div class="hint">Swap two adjacent pastries to make chains of three or more. Longer chains give combos and extra points.</div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="muted">Made with ❤️ — pastries not candies. Works in modern browsers.</div>
+  </footer>
+</div>
+
+<!-- simple modal -->
+<div id="modal" class="overlay" style="display:none">
+  <div class="panel" role="dialog" aria-modal="true">
+    <h2 id="modalTitle">You win!</h2>
+    <p id="modalText"></p>
+    <div style="margin-top:10px">
+      <button id="playAgain" class="btn">Play again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Pastry Crush - JS game logic
+const ROWS = 8, COLS = 8;
+const TYPES = [
+  {id:0, emoji:'🥐', name:'Croissant', color:'#fef3c7'},
+  {id:1, emoji:'🧁', name:'Cupcake', color:'#fce7f3'},
+  {id:2, emoji:'🍰', name:'Cake', color:'#fff1f2'},
+  {id:3, emoji:'🥧', name:'Pie', color:'#fff7ed'},
+  {id:4, emoji:'🍩', name:'Donut', color:'#fef2f2'},
+  {id:5, emoji:'🥯', name:'Bagel', color:'#f8fafc'}
+];
+
+const boardEl = document.getElementById('board');
+const scoreEl = document.getElementById('score');
+const movesEl = document.getElementById('moves');
+const levelEl = document.getElementById('level');
+const goalText = document.getElementById('goalText');
+const modal = document.getElementById('modal');
+const modalTitle = document.getElementById('modalTitle');
+const modalText = document.getElementById('modalText');
+const playAgainBtn = document.getElementById('playAgain');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const restartBtn = document.getElementById('restartBtn');
+const hintBtn = document.getElementById('hintBtn');
+
+let grid = []; // flatten array length ROWS*COLS
+let score = 0, moves = 30, level = 1, goal = 1500;
+let selected = null;
+let animating = false;
+
+// Helpers
+const idx = (r,c) => r*COLS + c;
+const randType = ()=> Math.floor(Math.random()*TYPES.length);
+
+// create initial board without immediate matches
+function initBoard(){
+  grid = new Array(ROWS*COLS).fill(null);
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      let i = idx(r,c);
+      let t;
+      do {
+        t = randType();
+        grid[i] = t;
+      } while (createsMatchAt(r,c));
+    }
+  }
+}
+
+function createsMatchAt(r,c){
+  // check if placing grid[idx(r,c)] creates a 3-in-a-row horizontally or vertically
+  const t = grid[idx(r,c)];
+  // horiz
+  if(c>=2){
+    if(grid[idx(r,c-1)]===t && grid[idx(r,c-2)]===t) return true;
+  }
+  // vert
+  if(r>=2){
+    if(grid[idx(r-1,c)]===t && grid[idx(r-2,c)]===t) return true;
+  }
+  return false;
+}
+
+// Render
+function renderBoard(){
+  boardEl.innerHTML='';
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const i = idx(r,c);
+      const t = grid[i];
+      const tile = document.createElement('button');
+      tile.className='tile';
+      tile.dataset.r=r; tile.dataset.c=c; tile.dataset.i=i;
+      tile.setAttribute('aria-label', `Tile ${r+1},${c+1}`);
+      tile.style.background = `linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.00))`;
+      tile.innerHTML = t!=null ? TYPES[t].emoji : '';
+      tile.onclick = ()=> onTileClick(r,c);
+      boardEl.appendChild(tile);
+    }
+  }
+}
+
+// Game mechanics: find matches
+function findMatches(){
+  const matches = []; // array of arrays of indices
+  const seen = new Set();
+  // horizontal
+  for(let r=0;r<ROWS;r++){
+    let run = [idx(r,0)];
+    for(let c=1;c<COLS;c++){
+      if(grid[idx(r,c)]===grid[run[0]]) run.push(idx(r,c));
+      else {
+        if(run.length>=3) run.forEach(i=>seen.add(i));
+        run=[idx(r,c)];
+      }
+    }
+    if(run.length>=3) run.forEach(i=>seen.add(i));
+  }
+  // vertical
+  for(let c=0;c<COLS;c++){
+    let run=[idx(0,c)];
+    for(let r=1;r<ROWS;r++){
+      if(grid[idx(r,c)]===grid[run[0]]) run.push(idx(r,c));
+      else {
+        if(run.length>=3) run.forEach(i=>seen.add(i));
+        run=[idx(r,c)];
+      }
+    }
+    if(run.length>=3) run.forEach(i=>seen.add(i));
+  }
+  if(seen.size===0) return [];
+  // convert to groups for scoring (group contiguous indices that are adjacent)
+  const vis = new Set();
+  for(const i of seen){
+    if(vis.has(i)) continue;
+    const group = [i];
+    vis.add(i);
+    // BFS neighbors within 'seen'
+    for(let k=0;k<group.length;k++){
+      const cur = group[k];
+      const r = Math.floor(cur/COLS), c = cur%COLS;
+      const neigh = [[r+1,c],[r-1,c],[r,c+1],[r,c-1]];
+      for(const [nr,nc] of neigh){
+        if(nr>=0 && nr<ROWS && nc>=0 && nc<COLS){
+          const ni = idx(nr,nc);
+          if(seen.has(ni) && !vis.has(ni)){vis.add(ni);group.push(ni);}
+        }
+      }
+    }
+    matches.push(group);
+  }
+  return matches;
+}
+
+// Swap function (returns true if swapped)
+function swapCells(i1,i2,doRender=true){
+  if(animating) return false;
+  const t = grid[i1]; grid[i1]=grid[i2]; grid[i2]=t;
+  if(doRender) renderBoard();
+  return true;
+}
+
+function onTileClick(r,c){
+  if(animating) return;
+  const i = idx(r,c);
+  if(selected==null){ selected = i; highlight(i); return; }
+  if(selected===i){ selected=null; renderBoard(); return; }
+  const sr = Math.floor(selected/COLS), sc = selected%COLS;
+  // check adjacency
+  if(Math.abs(sr-r)+Math.abs(sc-c)===1){
+    // try swap
+    performSwap(selected,i);
+  } else {
+    // choose new
+    selected = i; renderBoard(); highlight(i);
+  }
+}
+
+function highlight(i){
+  const el = boardEl.querySelector(`[data-i="${i}"]`);
+  if(el) el.classList.add('swap');
+}
+
+async function performSwap(i1,i2){
+  if(animating) return;
+  animating = true;
+  // visual swap animation via classes
+  const el1 = boardEl.querySelector(`[data-i="${i1}"]`);
+  const el2 = boardEl.querySelector(`[data-i="${i2}"]`);
+  if(!el1 || !el2){ animating=false; selected=null; return; }
+  el1.classList.add('swap'); el2.classList.add('swap');
+  await tick(120);
+  swapCells(i1,i2,true);
+  // check matches
+  let matches = findMatches();
+  if(matches.length>0){
+    moves--; updateHUD();
+    await resolveMatches(matches);
+    // allow cascades
+    while(true){
+      const m2 = findMatches();
+      if(m2.length===0) break;
+      await tick(180);
+      await resolveMatches(m2);
+    }
+    checkWinLose();
+  } else {
+    // swap back
+    await tick(180);
+    swapCells(i1,i2,true);
+  }
+  selected=null;
+  animating=false;
+}
+
+// resolve matches: remove, score, gravity, refill
+async function resolveMatches(matches){
+  // compute score from groups (longer groups -> more points)
+  let pts = 0, removed = new Set();
+  for(const g of matches){
+    const len = g.length;
+    pts += 50 * (len - 2) + (len>=5?100:0); // base + bonus
+    g.forEach(i=>removed.add(i));
+  }
+  score += pts;
+  updateHUD();
+  // animate removal
+  for(const i of removed){
+    const tile = boardEl.querySelector(`[data-i="${i}"]`);
+    if(tile){ tile.classList.add('fade'); }
+    grid[i]=null;
+  }
+  await tick(260);
+  // gravity: drop down per column
+  for(let c=0;c<COLS;c++){
+    let write = ROWS-1;
+    for(let r=ROWS-1;r>=0;r--){
+      const i = idx(r,c);
+      if(grid[i]!=null){
+        if(write!==r){
+          grid[idx(write,c)] = grid[i];
+          grid[i] = null;
+        }
+        write--;
+      }
+    }
+    // fill top with new random tiles
+    for(let r=write;r>=0;r--){
+      grid[idx(r,c)] = randType();
+    }
+  }
+  renderBoard();
+  // small delay for refill animation
+  await tick(180);
+}
+
+// utility async sleep
+function tick(ms){ return new Promise(res=>setTimeout(res,ms)); }
+
+function updateHUD(){
+  scoreEl.textContent = score;
+  movesEl.textContent = moves;
+}
+
+function checkWinLose(){
+  if(score>=goal){
+    showModal('You win!', `Level ${level} cleared — Score ${score}.`);
+  } else if(moves<=0){
+    showModal('Game Over', `Out of moves. Score ${score}.`);
+  }
+}
+
+function showModal(title, text){
+  modalTitle.textContent = title;
+  modalText.textContent = text;
+  modal.style.display='flex';
+}
+
+function hideModal(){ modal.style.display='none'; }
+
+playAgainBtn.onclick = ()=>{ hideModal(); startGame(); }
+restartBtn.onclick = ()=> startGame();
+shuffleBtn.onclick = ()=>{ if(animating) return; shuffleBoard(); }
+hintBtn.onclick = ()=> showHint();
+
+function shuffleBoard(){
+  // simple shuffle
+  for(let i=grid.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    const t = grid[i]; grid[i]=grid[j]; grid[j]=t;
+  }
+  // ensure not immediate matches; if so, try again a few times
+  let tries=0;
+  while(findMatches().length>0 && tries<6){ tries++; shuffleBoard(); return; }
+  renderBoard();
+}
+
+function startGame(){
+  level = 1; score=0; moves=30; goal = 1500;
+  levelEl.textContent = level;
+  goalText.textContent = `Score ${goal} pts`;
+  initBoard();
+  renderBoard();
+  updateHUD();
+  hideModal();
+}
+
+// hint: find a valid swap that creates match
+function showHint(){
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const i = idx(r,c);
+      const neigh = [[r+1,c],[r-1,c],[r,c+1],[r,c-1]];
+      for(const [nr,nc] of neigh){
+        if(nr<0||nr>=ROWS||nc<0||nc>=COLS) continue;
+        const j = idx(nr,nc);
+        swapCells(i,j,false);
+        const hasMatch = findMatches().length>0;
+        swapCells(i,j,false);
+        if(hasMatch){
+          const tile = boardEl.querySelector(`[data-i="${i}"]`);
+          if(tile){
+            tile.classList.add('swap');
+            setTimeout(()=>tile.classList.remove('swap'),800);
+          }
+          return;
+        }
+      }
+    }
+  }
+  // no hint found: shuffle
+  shuffleBoard();
+}
+
+// Keyboard accessibility: use arrow keys to move selection
+window.addEventListener('keydown', (e)=>{
+  if(animating) return;
+  const key = e.key;
+  if(!selected) return;
+  const r = Math.floor(selected/COLS), c = selected%COLS;
+  let nr=r,nc=c;
+  if(key==='ArrowUp') nr=r-1;
+  else if(key==='ArrowDown') nr=r+1;
+  else if(key==='ArrowLeft') nc=c-1;
+  else if(key==='ArrowRight') nc=c+1;
+  else return;
+  if(nr<0||nr>=ROWS||nc<0||nc>=COLS) return;
+  performSwap(selected, idx(nr,nc));
+});
+
+// init on load
+startGame();
+</script>
+</body>
+</html>
